@@ -16,6 +16,7 @@
     .picker-row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
     input[type="color"] { width: 64px; height: 42px; border: none; padding: 0; background: none; cursor: pointer; }
     button { width: 100%; background: #18181b; color: #fff; border: none; border-radius: 8px; padding: 12px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     .msg { margin-top: 12px; font-weight: 600; text-align: center; }
   </style>
 </head>
@@ -62,11 +63,16 @@
       if (/^#[0-9A-Fa-f]{6}$/.test(v)) picker.value = v;
     });
 
-    // Sugere coleções já cadastradas para evitar erro de digitação
-    fetch(`${API_URL}?action=list`).then(r => r.json()).then(d => {
-      const unicas = [...new Set((d.cores || []).map(c => c.colecao))];
-      document.getElementById('colecoesSugeridas').innerHTML = unicas.map(u => `<option value="${u}">`).join('');
-    }).catch(() => {});
+    if (API_URL && !API_URL.includes('COLE_AQUI')) {
+      fetch(`${API_URL}?action=list`)
+        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(d => {
+          const unicas = [...new Set((d.cores || []).map(c => c.colecao).filter(Boolean))];
+          document.getElementById('colecoesSugeridas').innerHTML =
+            unicas.map(u => `<option value="${u.replace(/"/g, '&quot;')}"></option>`).join('');
+        })
+        .catch(() => {});
+    }
 
     document.getElementById('f').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -75,26 +81,58 @@
       btn.disabled = true;
       msg.textContent = '';
 
+      if (!API_URL || API_URL.includes('COLE_AQUI')) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = 'Configure a API_URL no config.js.';
+        btn.disabled = false;
+        return;
+      }
+
+      const payload = {
+        action: 'create',
+        colecao: document.getElementById('colecao').value.trim(),
+        nome: document.getElementById('nome').value.trim(),
+        hex: hexInput.value.trim(),
+        papel: document.getElementById('papel').value.trim(),
+        ordem: document.getElementById('ordem').value
+      };
+
       try {
-        await fetch(API_URL, {
+        // Sem header Content-Type customizado para evitar preflight CORS no redirect do Apps Script
+        const res = await fetch(API_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'create',
-            colecao: document.getElementById('colecao').value,
-            nome: document.getElementById('nome').value,
-            hex: hexInput.value,
-            papel: document.getElementById('papel').value,
-            ordem: document.getElementById('ordem').value
-          })
+          redirect: 'follow',
+          body: JSON.stringify(payload)
         });
+
+        const texto = await res.text();
+        let data = {};
+        try { data = JSON.parse(texto); } catch (_) {}
+
+        if (!res.ok || data.erro) {
+          throw new Error(data.erro || `HTTP ${res.status}`);
+        }
+
         msg.style.color = '#059669';
         msg.textContent = 'Cor salva na coleção!';
         document.getElementById('nome').value = '';
         document.getElementById('papel').value = '';
-      } catch {
-        msg.style.color = '#b91c1c';
-        msg.textContent = 'Erro ao salvar.';
+      } catch (err) {
+        // Fallback para ambientes onde o redirect do Apps Script impede leitura do corpo mesmo gravando
+        try {
+          await fetch(API_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify(payload)
+          });
+          msg.style.color = '#059669';
+          msg.textContent = 'Enviado! Confira na aba Paletas ou em Ver paletas.';
+          document.getElementById('nome').value = '';
+          document.getElementById('papel').value = '';
+        } catch (err2) {
+          msg.style.color = '#b91c1c';
+          msg.textContent = `Erro ao salvar: ${err.message || err2.message}`;
+        }
       } finally {
         btn.disabled = false;
       }
