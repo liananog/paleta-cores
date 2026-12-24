@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cadastrar Cor</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f4f5f7; margin: 0; padding: 20px; color: #18181b; }
+    .card { max-width: 480px; margin: 0 auto; background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.3rem; }
+    a { color: #2563eb; text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; }
+    input[type="text"], input[type="number"] { width: 100%; padding: 10px; border: 1px solid #d4d4d8; border-radius: 8px; margin-bottom: 14px; }
+    .picker-row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+    input[type="color"] { width: 64px; height: 42px; border: none; padding: 0; background: none; cursor: pointer; }
+    button { width: 100%; background: #18181b; color: #fff; border: none; border-radius: 8px; padding: 12px; font-weight: 600; cursor: pointer; }
+    .msg { margin-top: 12px; font-weight: 600; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <h1>Cadastrar Cor</h1>
+      <a href="./index.html">Ver paletas</a>
+    </div>
+    <form id="f">
+      <label for="colecao">Coleção / Paleta</label>
+      <input id="colecao" type="text" list="colecoesSugeridas" required placeholder="Ex: Identidade Marca X">
+      <datalist id="colecoesSugeridas"></datalist>
+
+      <label for="nome">Nome da cor</label>
+      <input id="nome" type="text" required placeholder="Ex: Azul Petróleo">
+
+      <label>Cor (seletor ou HEX)</label>
+      <div class="picker-row">
+        <input id="picker" type="color" value="#2563eb">
+        <input id="hex" type="text" value="#2563eb" maxlength="7" style="margin:0;font-family:monospace;" required>
+      </div>
+
+      <label for="papel">Função na paleta (opcional)</label>
+      <input id="papel" type="text" placeholder="Ex: Fundo, Botão, Texto">
+
+      <label for="ordem">Ordem (opcional)</label>
+      <input id="ordem" type="number" min="1" placeholder="1">
+
+      <button type="submit" id="btn">Salvar cor</button>
+    </form>
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script>
+    const API_URL = (window.PALETAS_CONFIG && window.PALETAS_CONFIG.API_URL) || '';
+    const picker = document.getElementById('picker');
+    const hexInput = document.getElementById('hex');
+
+    picker.addEventListener('input', () => { hexInput.value = picker.value.toUpperCase(); });
+    hexInput.addEventListener('input', () => {
+      const v = hexInput.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(v)) picker.value = v;
+    });
+
+    // Sugere coleções já cadastradas para evitar erro de digitação
+    fetch(`${API_URL}?action=list`).then(r => r.json()).then(d => {
+      const unicas = [...new Set((d.cores || []).map(c => c.colecao))];
+      document.getElementById('colecoesSugeridas').innerHTML = unicas.map(u => `<option value="${u}">`).join('');
+    }).catch(() => {});
+
+    document.getElementById('f').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn');
+      const msg = document.getElementById('msg');
+      btn.disabled = true;
+      msg.textContent = '';
+
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'create',
+            colecao: document.getElementById('colecao').value,
+            nome: document.getElementById('nome').value,
+            hex: hexInput.value,
+            papel: document.getElementById('papel').value,
+            ordem: document.getElementById('ordem').value
+          })
+        });
+        msg.style.color = '#059669';
+        msg.textContent = 'Cor salva na coleção!';
+        document.getElementById('nome').value = '';
+        document.getElementById('papel').value = '';
+      } catch {
+        msg.style.color = '#b91c1c';
+        msg.textContent = 'Erro ao salvar.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
